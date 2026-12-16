@@ -5,15 +5,16 @@ import os
 import queue
 import subprocess
 import sys
+import threading
 import tkinter as tk
 from pathlib import Path
 from tkinter import filedialog, messagebox, ttk
 
 from PIL import Image, ImageTk
 
-from . import APP_NAME, __version__, capture, winapi
+from . import APP_NAME, __version__, capture, macapi, winapi
 from .annotator import Annotator
-from .hotkeys import HotkeyError, HotkeyManager, parse_hotkey
+from .hotkeys import HotkeyError, HotkeyManager, format_hotkey, parse_hotkey
 from .region_selector import RegionSelector
 from .report_docx import STATUS_COLORS, default_report_path, export_docx
 from .session import STATUSES, Step, TestSession, status_label
@@ -21,6 +22,7 @@ from .settings import Settings
 
 THUMB_H = 44
 PREVIEW_W, PREVIEW_H = 380, 240
+ACCEL = "Cmd+" if macapi.IS_MAC else "Ctrl+"
 META_FIELDS = [
     ("project", "Projet"),
     ("test_case_id", "ID du cas de test"),
@@ -83,6 +85,8 @@ class ProbatApp(tk.Tk):
         style = ttk.Style(self)
         if "vista" in style.theme_names():
             style.theme_use("vista")
+        elif "aqua" in style.theme_names():
+            style.theme_use("aqua")
         elif "clam" in style.theme_names():
             style.theme_use("clam")
         style.configure("Treeview", rowheight=THUMB_H + 6)
@@ -94,11 +98,11 @@ class ProbatApp(tk.Tk):
     def _build_menu(self):
         menubar = tk.Menu(self)
         m_file = tk.Menu(menubar, tearoff=False)
-        m_file.add_command(label="Nouvelle session de test", accelerator="Ctrl+N", command=self.new_session)
-        m_file.add_command(label="Ouvrir une session de test…", accelerator="Ctrl+O", command=self.open_session)
+        m_file.add_command(label="Nouvelle session de test", accelerator=f"{ACCEL}N", command=self.new_session)
+        m_file.add_command(label="Ouvrir une session de test…", accelerator=f"{ACCEL}O", command=self.open_session)
         m_file.add_command(label="Ouvrir le dossier de la session", command=self.open_folder)
         m_file.add_separator()
-        m_file.add_command(label="Exporter vers Word…", accelerator="Ctrl+E", command=self.export_word)
+        m_file.add_command(label="Exporter vers Word…", accelerator=f"{ACCEL}E", command=self.export_word)
         m_file.add_separator()
         m_file.add_command(label="Paramètres…", command=self.open_settings)
         m_file.add_separator()
@@ -117,9 +121,10 @@ class ProbatApp(tk.Tk):
             parent=self))
         menubar.add_cascade(label="Aide", menu=m_help)
         self.config(menu=menubar)
-        self.bind_all("<Control-n>", lambda e: self.new_session())
-        self.bind_all("<Control-o>", lambda e: self.open_session())
-        self.bind_all("<Control-e>", lambda e: self.export_word())
+        for mod in ("Control", "Command") if macapi.IS_MAC else ("Control",):
+            self.bind_all(f"<{mod}-n>", lambda e: self.new_session())
+            self.bind_all(f"<{mod}-o>", lambda e: self.open_session())
+            self.bind_all(f"<{mod}-e>", lambda e: self.export_word())
 
     def _build_ui(self):
         # ---- capture toolbar
@@ -233,9 +238,9 @@ class ProbatApp(tk.Tk):
 
     def _refresh_button_labels(self):
         s = self.settings
-        self.btn_area.configure(text=f"⬚ Capturer une zone\n{s.hotkey_area}")
-        self.btn_window.configure(text=f"🗔 Fenêtre active\n{s.hotkey_window}")
-        self.btn_screen.configure(text=f"🖵 Plein écran\n{s.hotkey_screen}")
+        self.btn_area.configure(text=f"⬚ Capturer une zone\n{format_hotkey(s.hotkey_area)}")
+        self.btn_window.configure(text=f"🗔 Fenêtre active\n{format_hotkey(s.hotkey_window)}")
+        self.btn_screen.configure(text=f"🖵 Plein écran\n{format_hotkey(s.hotkey_screen)}")
 
     def set_status(self, text: str):
         self.status.configure(text=text)
@@ -277,6 +282,9 @@ class ProbatApp(tk.Tk):
     def capture(self, mode: str, from_button: bool):
         if self.busy:
             return
+        if macapi.IS_MAC and not macapi.has_screen_access():
+            self._ask_screen_permission()
+            return
         self.busy = True
         self._close_toast()  # never let the confirmation appear in the next capture
         # Hide Probat only when it could appear in the screenshot.
@@ -292,11 +300,56 @@ class ProbatApp(tk.Tk):
             wait = 250 if hide else 30  # let the window disappear from the screen
         self.after(wait, lambda: self._do_capture(mode, hide))
 
+    def _ask_screen_permission(self):  # pragma: no cover - macOS only
+        macapi.request_screen_access()
+        if messagebox.askyesno(
+                "Autorisation nécessaire",
+                "Pour faire des captures, macOS doit autoriser Probat à enregistrer l'écran.\n\n"
+                "Dans Réglages Système › Confidentialité et sécurité › Enregistrement de l'écran "
+                "(ou « Enregistrement de l'écran et de l'audio système »), activez Probat, "
+                "puis quittez et relancez Probat.\n\n"
+                "Ouvrir ces réglages maintenant ?", parent=self):
+            macapi.open_screen_recording_settings()
+
+    def _do_capture_mac(self, mode: str, hidden: bool):  # pragma: no cover - macOS only
+        """screencapture blocks (area selection waits for the user): run it off the Tk thread."""
+        result: dict = {}
+
+        def work():
+            try:
+                if mode == "area":
+                    result["cap"] = capture.capture_area_native()
+                elif mode == "window":
+                    result["cap"] = capture.capture_active_window()
+                else:
+                    result["cap"] = capture.capture_screen()
+            except Exception as exc:
+                result["error"] = exc
+
+        thread = threading.Thread(target=work, daemon=True, name="capture")
+        thread.start()
+
+        def poll():
+            if thread.is_alive():
+                self.after(80, poll)
+                return
+            cap = result.get("cap")
+            if cap is None:
+                self._after_capture(None, mode, "", hidden)
+                if "error" in result:
+                    messagebox.showerror("Échec de la capture", str(result["error"]), parent=self)
+                return
+            self._after_capture(cap.image, cap.mode, cap.window_title, hidden)
+
+        self.after(80, poll)
+
     def _do_capture(self, mode: str, hidden: bool):
+        if macapi.IS_MAC:  # pragma: no cover
+            self._do_capture_mac(mode, hidden)
+            return
         try:
             if mode == "area":
-                info = winapi.get_foreground_window()
-                title = info.title if info and APP_NAME not in info.title else ""
+                title = capture.active_window_title(exclude=APP_NAME)
                 desktop, origin = capture.grab_desktop()
                 RegionSelector(self, desktop, origin,
                                lambda img: self._after_capture(img, "area", title, hidden))
@@ -592,9 +645,9 @@ class ProbatApp(tk.Tk):
         messagebox.showinfo("Mode d'emploi de Probat", (
             "1. Remplissez les informations du test (cas de test, environnement…).\n"
             "2. Faites votre test. À chaque étape, appuyez sur un raccourci :\n"
-            f"     {s.hotkey_area}  – sélectionner une zone\n"
-            f"     {s.hotkey_window}  – capturer la fenêtre active\n"
-            f"     {s.hotkey_screen}  – capturer le plein écran\n"
+            f"     {format_hotkey(s.hotkey_area)}  – sélectionner une zone\n"
+            f"     {format_hotkey(s.hotkey_window)}  – capturer la fenêtre active\n"
+            f"     {format_hotkey(s.hotkey_screen)}  – capturer le plein écran\n"
             "   (ou utilisez les boutons : Probat se cache et attend "
             f"{s.button_delay} s pour que vous cliquiez sur la fenêtre à capturer).\n"
             "3. Pour chaque étape, indiquez la description, le statut "
@@ -653,7 +706,8 @@ class SettingsDialog(tk.Toplevel):
                         variable=self.vars["open_report_after_export"]).grid(row=r + 2, column=0,
                                                                              columnspan=3, sticky=tk.W)
         ttk.Label(frm, style="Hint.TLabel",
-                  text="Exemples de raccourcis : Ctrl+Maj+A, Alt+F9, Ctrl+Alt+Impr"
+                  text=("Exemples de raccourcis : Ctrl+Option+A, Cmd+Maj+F9, Ctrl+Option+Cmd+P" if macapi.IS_MAC
+                        else "Exemples de raccourcis : Ctrl+Maj+A, Alt+F9, Ctrl+Alt+Impr")
                   ).grid(row=r + 3, column=0, columnspan=3, sticky=tk.W, pady=(8, 0))
         bar = ttk.Frame(frm)
         bar.grid(row=r + 4, column=0, columnspan=3, sticky=tk.E, pady=(12, 0))

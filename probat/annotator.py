@@ -1,6 +1,7 @@
 """Annotation editor window: rectangle, arrow, highlight, text, blur, mask, crop."""
 from __future__ import annotations
 
+import sys
 import tkinter as tk
 from tkinter import simpledialog, ttk
 from typing import Callable
@@ -42,8 +43,9 @@ class Annotator(tk.Toplevel):
 
         self._build()
         self._fit_window()
-        self.bind("<Control-z>", lambda e: self.undo())
-        self.bind("<Control-s>", lambda e: self.save())
+        for mod in ("Control", "Command") if sys.platform == "darwin" else ("Control",):
+            self.bind(f"<{mod}-z>", lambda e: self.undo())
+            self.bind(f"<{mod}-s>", lambda e: self.save())
         self.bind("<Return>", lambda e: self.save())
         self.bind("<Escape>", lambda e: self.destroy())
         self.bind("<Key>", self._on_key)
@@ -101,7 +103,8 @@ class Annotator(tk.Toplevel):
         self.geometry(f"{max(w, 760)}x{max(h, 420)}+{max(0, (sw - w) // 2)}+{max(0, (sh - h) // 3)}")
 
     def _on_key(self, event):
-        if event.state & 0x4:  # Ctrl held: handled by bindings
+        held = 0x4 | (0x8 if sys.platform == "darwin" else 0)  # Ctrl (and Cmd on a Mac)
+        if event.state & held:  # handled by the bindings
             return
         tool = SHORTCUTS.get(event.keysym.lower())
         if tool:
