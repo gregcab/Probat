@@ -1,0 +1,61 @@
+name: Test and build Probat
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+  release:
+    types: [published]
+
+jobs:
+  test-linux:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install -r requirements.txt pytest
+      - run: python -m pytest -q
+
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install -r requirements.txt pytest pyinstaller
+      - run: python -m pytest -q
+      - name: Build portable Probat.exe
+        run: pyinstaller --noconfirm --clean --onefile --windowed --name Probat --collect-data docx run_probat.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Probat-windows-portable
+          path: dist/Probat.exe
+
+  # Pushing a tag such as v1.0.0 (or v1.0.0-beta.1 for a pre-release) publishes
+  # the portable exe as a GitHub Release that anyone can download.
+  release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [test-linux, windows]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: Probat-windows-portable
+      - name: Create the GitHub Release, or attach the exe to the one created on github.com
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release upload "$TAG" Probat.exe --clobber --repo "$GITHUB_REPOSITORY"
+          else
+            PRE=""
+            case "$TAG" in *-*) PRE="--prerelease";; esac
+            gh release create "$TAG" Probat.exe --repo "$GITHUB_REPOSITORY" --title "Probat $TAG" $PRE \
+              --notes "Portable Windows version: download Probat.exe and run it (no installation, no admin rights). If Windows SmartScreen warns you, click More info, then Run anyway."
+          fi
