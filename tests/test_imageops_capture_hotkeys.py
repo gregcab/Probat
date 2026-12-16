@@ -36,16 +36,16 @@ def test_blur_changes_only_the_zone():
 def test_mask_rect_arrow_text_highlight():
     base = Image.new("RGB", (300, 200), "white")
     ops = [
-        Op("mask", (10, 10, 50, 50), COLORS["Black"]),
-        Op("rect", (60, 10, 120, 60), COLORS["Red"], 3),
-        Op("arrow", (150, 150, 250, 50), COLORS["Blue"], 4),
-        Op("highlight", (10, 120, 100, 180), COLORS["Yellow"]),
-        Op("text", (130, 170, 0, 0), COLORS["Red"], text="Error here", extra={"size": 18}),
+        Op("mask", (10, 10, 50, 50), COLORS["Noir"]),
+        Op("rect", (60, 10, 120, 60), COLORS["Rouge"], 3),
+        Op("arrow", (150, 150, 250, 50), COLORS["Bleu"], 4),
+        Op("highlight", (10, 120, 100, 180), COLORS["Jaune"]),
+        Op("text", (130, 170, 0, 0), COLORS["Rouge"], text="Error here", extra={"size": 18}),
         Op("blur", (-50, -50, 5000, 5000)),  # out of bounds is clamped, not an error
     ]
     out = render(base, ops[:-1])
     assert out.getpixel((30, 30)) == (0, 0, 0)
-    assert out.getpixel((60, 30)) == COLORS["Red"]
+    assert out.getpixel((60, 30)) == COLORS["Rouge"]
     assert out.getpixel((250, 50)) != (255, 255, 255)
     r, g, b = out.getpixel((50, 150))
     assert r > 200 and g > 200 and b < 230  # yellow tint
@@ -83,6 +83,8 @@ def test_capture_active_window(monkeypatch):
     ("Ctrl+Alt+PrintScreen", (winapi.MOD_CONTROL | winapi.MOD_ALT, 0x2C)),
     ("F8", (0, 0x77)),
     ("Win+Shift+1", (winapi.MOD_WIN | winapi.MOD_SHIFT, ord("1"))),
+    ("Ctrl+Maj+A", (winapi.MOD_CONTROL | winapi.MOD_SHIFT, ord("A"))),
+    ("Ctrl+Alt+Impr", (winapi.MOD_CONTROL | winapi.MOD_ALT, 0x2C)),
 ])
 def test_parse_hotkey(text, expected):
     assert parse_hotkey(text) == expected
@@ -102,4 +104,4 @@ def test_settings_roundtrip(tmp_path):
     p.write_text(p.read_text().replace("{", '{"unknown_key": 1,', 1))
     loaded = Settings.load(p)
     assert loaded.tester == "Bob" and loaded.hotkey_area == "Alt+F9"
-    assert Settings.load(tmp_path / "missing.json").hotkey_window == "Ctrl+Shift+W"
+    assert Settings.load(tmp_path / "missing.json").hotkey_window == "Ctrl+Maj+W"

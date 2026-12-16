@@ -14,7 +14,8 @@ from . import winapi
 # Virtual key codes for the keys we accept in a hotkey string.
 _VK_NAMED = {
     "PRINTSCREEN": 0x2C, "PRTSC": 0x2C, "SNAPSHOT": 0x2C,
-    "SPACE": 0x20, "INSERT": 0x2D, "HOME": 0x24, "END": 0x23,
+    "IMPR": 0x2C, "IMPRECRAN": 0x2C,
+    "SPACE": 0x20, "ESPACE": 0x20, "INSERT": 0x2D, "INSER": 0x2D, "HOME": 0x24, "END": 0x23,
     "PAGEUP": 0x21, "PAGEDOWN": 0x22, "PAUSE": 0x13,
 }
 for _i in range(1, 25):
@@ -22,7 +23,7 @@ for _i in range(1, 25):
 
 _MODS = {
     "CTRL": winapi.MOD_CONTROL, "CONTROL": winapi.MOD_CONTROL,
-    "SHIFT": winapi.MOD_SHIFT,
+    "SHIFT": winapi.MOD_SHIFT, "MAJ": winapi.MOD_SHIFT,
     "ALT": winapi.MOD_ALT,
     "WIN": winapi.MOD_WIN,
 }
@@ -33,9 +34,9 @@ class HotkeyError(ValueError):
 
 
 def parse_hotkey(text: str) -> tuple[int, int]:
-    """Parse 'Ctrl+Shift+A' into (modifiers, virtual key code)."""
+    """Parse 'Ctrl+Maj+A' (or 'Ctrl+Shift+A') into (modifiers, virtual key code)."""
     if not text or not text.strip():
-        raise HotkeyError("Empty hotkey")
+        raise HotkeyError("Raccourci vide")
     parts = [p.strip().upper() for p in text.replace("-", "+").split("+") if p.strip()]
     mods = 0
     key = None
@@ -48,13 +49,13 @@ def parse_hotkey(text: str) -> tuple[int, int]:
             elif part in _VK_NAMED:
                 key = _VK_NAMED[part]
             else:
-                raise HotkeyError(f"Unknown key: {part}")
+                raise HotkeyError(f"Touche inconnue : {part}")
         else:
-            raise HotkeyError(f"Only one non-modifier key allowed: {text}")
+            raise HotkeyError(f"Une seule touche (hors Ctrl/Maj/Alt/Win) est permise : {text}")
     if key is None:
-        raise HotkeyError(f"No key in hotkey: {text}")
+        raise HotkeyError(f"Aucune touche dans le raccourci : {text}")
     if mods == 0 and key not in _VK_NAMED.values():
-        raise HotkeyError("A letter/digit hotkey needs at least one modifier (Ctrl, Alt, Shift, Win)")
+        raise HotkeyError("Une lettre ou un chiffre doit être combiné avec Ctrl, Alt, Maj ou Win")
     return mods, key
 
 
@@ -73,11 +74,11 @@ class HotkeyManager:
         self._ready = threading.Event()
 
     def start(self, bindings: dict[str, Callable[[], None]]) -> list[str]:
-        """Register ``{'Ctrl+Shift+A': callback}``. Returns a list of error messages."""
+        """Register ``{'Ctrl+Maj+A': callback}``. Returns a list of error messages."""
         self.stop()
         self.errors = []
         if not winapi.IS_WINDOWS:
-            self.errors.append("Global hotkeys are only available on Windows.")
+            self.errors.append("Les raccourcis globaux ne fonctionnent que sous Windows.")
             return self.errors
         parsed = []
         for text, cb in bindings.items():
@@ -102,7 +103,7 @@ class HotkeyManager:
                 self._callbacks[idx] = cb
                 registered.append(idx)
             else:
-                self.errors.append(f"{text} is already used by another application")
+                self.errors.append(f"{text} est déjà utilisé par une autre application")
         self._ready.set()
         msg = wintypes.MSG()
         try:

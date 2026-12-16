@@ -45,20 +45,20 @@ def crop_screen_rect(desktop: Image.Image, origin: tuple[int, int],
     right = min(desktop.width, right)
     bottom = min(desktop.height, bottom)
     if right - left < 1 or bottom - top < 1:
-        raise ValueError("Selected rectangle is outside of the screen")
+        raise ValueError("La zone sélectionnée est en dehors de l'écran")
     return desktop.crop((left, top, right, bottom))
 
 
 def capture_screen() -> Capture:
     img, _ = grab_desktop()
-    return Capture(img, "screen", "Full screen")
+    return Capture(img, "screen", "Plein écran")
 
 
 def capture_active_window() -> Capture:
     info = winapi.get_foreground_window()
     desktop, origin = grab_desktop()
     if info is None:
-        return Capture(desktop, "screen", "Full screen (no active window found)")
+        return Capture(desktop, "screen", "Plein écran (aucune fenêtre active trouvée)")
     try:
         img = crop_screen_rect(desktop, origin, info.bbox)
     except ValueError:

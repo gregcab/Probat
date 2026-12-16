@@ -16,19 +16,28 @@ from .annotator import Annotator
 from .hotkeys import HotkeyError, HotkeyManager, parse_hotkey
 from .region_selector import RegionSelector
 from .report_docx import STATUS_COLORS, default_report_path, export_docx
-from .session import STATUSES, Step, TestSession
+from .session import STATUSES, Step, TestSession, status_label
 from .settings import Settings
 
 THUMB_H = 44
 PREVIEW_W, PREVIEW_H = 380, 240
 META_FIELDS = [
-    ("project", "Project"),
-    ("test_case_id", "Test case ID"),
-    ("test_title", "Test title"),
-    ("tester", "Tester"),
-    ("environment", "Environment"),
+    ("project", "Projet"),
+    ("test_case_id", "ID du cas de test"),
+    ("test_title", "Titre du test"),
+    ("tester", "Testeur"),
+    ("environment", "Environnement"),
     ("version", "Version / build"),
 ]
+MODE_LABELS = {"area": "zone", "window": "fenêtre", "screen": "plein écran", "import": "image importée"}
+NO_DESCRIPTION = "(sans description)"
+
+
+def fr_time(ts: str) -> str:
+    """'2026-12-16T10:05:00' -> '16/12/2026 10:05:00'."""
+    date, _, time = ts.partition("T")
+    parts = date.split("-")
+    return (f"{parts[2]}/{parts[1]}/{parts[0]} {time}" if len(parts) == 3 else ts).strip()
 
 
 def open_path(path: Path) -> None:
@@ -57,7 +66,7 @@ class ProbatApp(tk.Tk):
         self._save_job = None
         self._loading = False
 
-        self.title(f"{APP_NAME} – test proof capture")
+        self.title(f"{APP_NAME} – capture de preuves de test")
         self.geometry("1100x680")
         self.minsize(900, 560)
         self._style()
@@ -85,27 +94,28 @@ class ProbatApp(tk.Tk):
     def _build_menu(self):
         menubar = tk.Menu(self)
         m_file = tk.Menu(menubar, tearoff=False)
-        m_file.add_command(label="New test session", accelerator="Ctrl+N", command=self.new_session)
-        m_file.add_command(label="Open test session…", accelerator="Ctrl+O", command=self.open_session)
-        m_file.add_command(label="Open session folder", command=self.open_folder)
+        m_file.add_command(label="Nouvelle session de test", accelerator="Ctrl+N", command=self.new_session)
+        m_file.add_command(label="Ouvrir une session de test…", accelerator="Ctrl+O", command=self.open_session)
+        m_file.add_command(label="Ouvrir le dossier de la session", command=self.open_folder)
         m_file.add_separator()
-        m_file.add_command(label="Export to Word…", accelerator="Ctrl+E", command=self.export_word)
+        m_file.add_command(label="Exporter vers Word…", accelerator="Ctrl+E", command=self.export_word)
         m_file.add_separator()
-        m_file.add_command(label="Settings…", command=self.open_settings)
+        m_file.add_command(label="Paramètres…", command=self.open_settings)
         m_file.add_separator()
-        m_file.add_command(label="Exit", command=self.quit_app)
-        menubar.add_cascade(label="File", menu=m_file)
+        m_file.add_command(label="Quitter", command=self.quit_app)
+        menubar.add_cascade(label="Fichier", menu=m_file)
         m_cap = tk.Menu(menubar, tearoff=False)
-        m_cap.add_command(label="Capture area", command=lambda: self.capture("area", True))
-        m_cap.add_command(label="Capture active window", command=lambda: self.capture("window", True))
-        m_cap.add_command(label="Capture full screen", command=lambda: self.capture("screen", True))
-        m_cap.add_command(label="Import image file…", command=self.import_image)
+        m_cap.add_command(label="Capturer une zone", command=lambda: self.capture("area", True))
+        m_cap.add_command(label="Capturer la fenêtre active", command=lambda: self.capture("window", True))
+        m_cap.add_command(label="Capturer le plein écran", command=lambda: self.capture("screen", True))
+        m_cap.add_command(label="Importer une image…", command=self.import_image)
         menubar.add_cascade(label="Capture", menu=m_cap)
         m_help = tk.Menu(menubar, tearoff=False)
-        m_help.add_command(label="How to use", command=self.show_help)
-        m_help.add_command(label="About", command=lambda: messagebox.showinfo(
-            "About", f"{APP_NAME} {__version__}\nTest proof capture for IT testers.", parent=self))
-        menubar.add_cascade(label="Help", menu=m_help)
+        m_help.add_command(label="Mode d'emploi", command=self.show_help)
+        m_help.add_command(label="À propos", command=lambda: messagebox.showinfo(
+            "À propos", f"{APP_NAME} {__version__}\nCapture de preuves de test pour les testeurs IT.",
+            parent=self))
+        menubar.add_cascade(label="Aide", menu=m_help)
         self.config(menu=menubar)
         self.bind_all("<Control-n>", lambda e: self.new_session())
         self.bind_all("<Control-o>", lambda e: self.open_session())
@@ -121,7 +131,7 @@ class ProbatApp(tk.Tk):
         self.btn_window.pack(side=tk.LEFT, padx=6)
         self.btn_screen = ttk.Button(top, style="Big.TButton", command=lambda: self.capture("screen", True))
         self.btn_screen.pack(side=tk.LEFT, padx=6)
-        ttk.Button(top, text="📄 Export to Word", style="Big.TButton",
+        ttk.Button(top, text="📄 Exporter vers Word", style="Big.TButton",
                    command=self.export_word).pack(side=tk.RIGHT)
         self.result_label = ttk.Label(top, text="", style="Result.TLabel")
         self.result_label.pack(side=tk.RIGHT, padx=10)
@@ -130,17 +140,17 @@ class ProbatApp(tk.Tk):
         self.annotate_var = tk.BooleanVar(value=self.settings.annotate_after_capture)
         opts = ttk.Frame(self, padding=(8, 0, 8, 6))
         opts.pack(fill=tk.X)
-        ttk.Checkbutton(opts, text="Open editor after each capture (annotate / blur)",
+        ttk.Checkbutton(opts, text="Ouvrir l'éditeur après chaque capture (annoter / flouter)",
                         variable=self.annotate_var, command=self._toggle_annotate).pack(side=tk.LEFT)
         ttk.Label(opts, style="Hint.TLabel",
-                  text="Tip: use the hotkeys while you test – Probat stays in the background."
+                  text="Astuce : utilisez les raccourcis pendant le test – Probat reste en arrière-plan."
                   ).pack(side=tk.LEFT, padx=16)
 
         body = ttk.PanedWindow(self, orient=tk.HORIZONTAL)
         body.pack(fill=tk.BOTH, expand=True, padx=8, pady=(0, 4))
 
         # ---- test information
-        meta = ttk.LabelFrame(body, text="Test information", padding=8)
+        meta = ttk.LabelFrame(body, text="Informations du test", padding=8)
         self.meta_vars: dict[str, tk.StringVar] = {}
         for row, (key, label) in enumerate(META_FIELDS):
             ttk.Label(meta, text=label).grid(row=row, column=0, sticky=tk.W, pady=2)
@@ -148,7 +158,7 @@ class ProbatApp(tk.Tk):
             var.trace_add("write", lambda *_a, k=key: self._meta_changed(k))
             ttk.Entry(meta, textvariable=var, width=24).grid(row=row, column=1, sticky=tk.EW, pady=2)
             self.meta_vars[key] = var
-        ttk.Label(meta, text="Description / objective").grid(row=len(META_FIELDS), column=0,
+        ttk.Label(meta, text="Description / objectif").grid(row=len(META_FIELDS), column=0,
                                                              columnspan=2, sticky=tk.W, pady=(8, 2))
         self.desc_text = tk.Text(meta, width=26, height=8, wrap=tk.WORD, font=("Segoe UI", 9))
         self.desc_text.grid(row=len(META_FIELDS) + 1, column=0, columnspan=2, sticky=tk.NSEW)
@@ -160,14 +170,14 @@ class ProbatApp(tk.Tk):
         body.add(meta, weight=0)
 
         # ---- step list
-        steps = ttk.LabelFrame(body, text="Steps", padding=6)
+        steps = ttk.LabelFrame(body, text="Étapes", padding=6)
         cols = ("n", "caption", "status", "time")
         self.tree = ttk.Treeview(steps, columns=cols, show="tree headings", selectmode="browse")
         self.tree.heading("#0", text="Capture")
         self.tree.configure(displaycolumns=("n", "caption", "status", "time"))
         self.tree.column("#0", width=96, minwidth=80, stretch=False)
-        for col, text, width, stretch in (("n", "#", 30, False), ("caption", "Step", 130, True),
-                                          ("status", "Status", 62, False), ("time", "Time", 62, False)):
+        for col, text, width, stretch in (("n", "N°", 30, False), ("caption", "Étape", 130, True),
+                                          ("status", "Statut", 66, False), ("time", "Heure", 62, False)):
             self.tree.heading(col, text=text)
             self.tree.column(col, width=width, stretch=stretch, anchor=tk.W if col == "caption" else tk.CENTER)
         for status, color in STATUS_COLORS.items():
@@ -181,35 +191,35 @@ class ProbatApp(tk.Tk):
         self.tree.bind("<Delete>", lambda e: self.delete_current())
         btns = ttk.Frame(steps)
         btns.grid(row=1, column=0, columnspan=2, sticky=tk.EW, pady=(6, 0))
-        ttk.Button(btns, text="▲ Up", command=lambda: self.move_current(-1)).pack(side=tk.LEFT)
-        ttk.Button(btns, text="▼ Down", command=lambda: self.move_current(1)).pack(side=tk.LEFT, padx=4)
-        ttk.Button(btns, text="✎ Annotate / blur", command=self.annotate_current).pack(side=tk.LEFT, padx=4)
-        ttk.Button(btns, text="🗑 Delete", command=self.delete_current).pack(side=tk.LEFT, padx=4)
+        ttk.Button(btns, text="▲", width=3, command=lambda: self.move_current(-1)).pack(side=tk.LEFT)
+        ttk.Button(btns, text="▼", width=3, command=lambda: self.move_current(1)).pack(side=tk.LEFT, padx=4)
+        ttk.Button(btns, text="✎ Annoter / flouter", command=self.annotate_current).pack(side=tk.LEFT, padx=4)
+        ttk.Button(btns, text="🗑 Supprimer", command=self.delete_current).pack(side=tk.LEFT, padx=4)
         steps.rowconfigure(0, weight=1)
         steps.columnconfigure(0, weight=1)
         body.add(steps, weight=1)
 
         # ---- step details
-        detail = ttk.LabelFrame(body, text="Selected step", padding=8)
-        self.preview = ttk.Label(detail, anchor=tk.CENTER, text="No step selected",
+        detail = ttk.LabelFrame(body, text="Étape sélectionnée", padding=8)
+        self.preview = ttk.Label(detail, anchor=tk.CENTER, text="Aucune étape sélectionnée",
                                  style="Hint.TLabel", cursor="hand2")
         self.preview.pack(fill=tk.X)
         self.preview.bind("<Double-1>", lambda e: self.annotate_current())
         self.window_label = ttk.Label(detail, style="Hint.TLabel", wraplength=PREVIEW_W)
         self.window_label.pack(fill=tk.X, pady=(4, 6))
-        ttk.Label(detail, text="Step description").pack(anchor=tk.W)
+        ttk.Label(detail, text="Description de l'étape").pack(anchor=tk.W)
         self.caption_var = tk.StringVar()
         self.caption_var.trace_add("write", lambda *_: self._detail_changed())
         self.caption_entry = ttk.Entry(detail, textvariable=self.caption_var)
         self.caption_entry.pack(fill=tk.X, pady=(0, 6))
-        ttk.Label(detail, text="Status").pack(anchor=tk.W)
+        ttk.Label(detail, text="Statut").pack(anchor=tk.W)
         self.status_var = tk.StringVar(value="Info")
         srow = ttk.Frame(detail)
         srow.pack(fill=tk.X, pady=(0, 6))
         for s in STATUSES:
-            ttk.Radiobutton(srow, text=s, value=s, variable=self.status_var,
+            ttk.Radiobutton(srow, text=status_label(s), value=s, variable=self.status_var,
                             command=self._detail_changed).pack(side=tk.LEFT, padx=(0, 8))
-        ttk.Label(detail, text="Comment (expected / actual result)").pack(anchor=tk.W)
+        ttk.Label(detail, text="Commentaire (résultat attendu / obtenu)").pack(anchor=tk.W)
         self.comment_text = tk.Text(detail, width=48, height=6, wrap=tk.WORD, font=("Segoe UI", 9))
         self.comment_text.pack(fill=tk.BOTH, expand=True)
         self.comment_text.bind("<KeyRelease>", lambda e: self._detail_changed())
@@ -219,13 +229,13 @@ class ProbatApp(tk.Tk):
         # ---- status bar
         self.status = ttk.Label(self, anchor=tk.W, padding=(8, 3), relief=tk.SUNKEN)
         self.status.pack(fill=tk.X, side=tk.BOTTOM)
-        self.set_status("Ready. Fill the test information, then capture your steps.")
+        self.set_status("Prêt. Remplissez les informations du test, puis capturez vos étapes.")
 
     def _refresh_button_labels(self):
         s = self.settings
-        self.btn_area.configure(text=f"⬚ Capture area\n{s.hotkey_area}")
-        self.btn_window.configure(text=f"🗔 Active window\n{s.hotkey_window}")
-        self.btn_screen.configure(text=f"🖵 Full screen\n{s.hotkey_screen}")
+        self.btn_area.configure(text=f"⬚ Capturer une zone\n{s.hotkey_area}")
+        self.btn_window.configure(text=f"🗔 Fenêtre active\n{s.hotkey_window}")
+        self.btn_screen.configure(text=f"🖵 Plein écran\n{s.hotkey_screen}")
 
     def set_status(self, text: str):
         self.status.configure(text=text)
@@ -243,8 +253,9 @@ class ProbatApp(tk.Tk):
             s.hotkey_screen: lambda: self.events.put("screen"),
         })
         if errors and show_errors and winapi.IS_WINDOWS:
-            messagebox.showwarning("Hotkeys", "Some hotkeys could not be registered:\n\n"
-                                   + "\n".join(errors) + "\n\nChange them in File › Settings.", parent=self)
+            messagebox.showwarning("Raccourcis", "Certains raccourcis n'ont pas pu être activés :\n\n"
+                                   + "\n".join(errors) + "\n\nChangez-les dans Fichier › Paramètres.",
+                                   parent=self)
         return errors
 
     def _poll_events(self):
@@ -275,7 +286,7 @@ class ProbatApp(tk.Tk):
             self.withdraw()
         if from_button and mode != "area":
             delay = max(0, int(self.settings.button_delay))
-            self.set_status(f"Capturing in {delay} s – switch to the window to capture…")
+            self.set_status(f"Capture dans {delay} s – cliquez sur la fenêtre à capturer…")
             wait = delay * 1000 + 50
         else:
             wait = 250 if hide else 30  # let the window disappear from the screen
@@ -294,14 +305,14 @@ class ProbatApp(tk.Tk):
             self._after_capture(cap.image, cap.mode, cap.window_title, hidden)
         except Exception as exc:  # pragma: no cover - depends on the desktop
             self._after_capture(None, mode, "", hidden)
-            messagebox.showerror("Capture failed", str(exc), parent=self)
+            messagebox.showerror("Échec de la capture", str(exc), parent=self)
 
     def _after_capture(self, image: Image.Image | None, mode: str, title: str, hidden: bool):
         if hidden and self._was_visible:
             self.deiconify()
         self.busy = False
         if image is None:
-            self.set_status("Capture cancelled.")
+            self.set_status("Capture annulée.")
             return
         self.add_image(image, mode, title)
 
@@ -309,16 +320,16 @@ class ProbatApp(tk.Tk):
         self._flush_pending()
         step = self.session.add_capture(image, self.settings.output_dir, mode=mode, window_title=title)
         self._refresh_tree(select=step.id)
-        self.set_status(f"Step {len(self.session.steps)} captured ({image.width}×{image.height}) "
+        self.set_status(f"Étape {len(self.session.steps)} capturée ({image.width}×{image.height}) "
                         f"→ {self.session.image_path(step)}")
-        self._toast(f"✔ Step {len(self.session.steps)} captured")
+        self._toast(f"✔ Étape {len(self.session.steps)} capturée")
         if self.annotate_var.get():
             self.annotate_current()
 
     def import_image(self):
-        path = filedialog.askopenfilename(parent=self, title="Import image",
+        path = filedialog.askopenfilename(parent=self, title="Importer une image",
                                           filetypes=[("Images", "*.png *.jpg *.jpeg *.bmp *.gif"),
-                                                     ("All files", "*.*")])
+                                                     ("Tous les fichiers", "*.*")])
         if path:
             with Image.open(path) as img:
                 self.add_image(img.convert("RGB"), "import", Path(path).name)
@@ -368,8 +379,8 @@ class ProbatApp(tk.Tk):
         self.tree.delete(*self.tree.get_children())
         for i, step in enumerate(self.session.steps, start=1):
             self.tree.insert("", tk.END, iid=step.id, image=self._thumb(step), tags=(step.status,),
-                             values=(i, step.caption or step.window_title or "(no description)",
-                                     step.status, step.timestamp[11:19]))
+                             values=(i, step.caption or step.window_title or NO_DESCRIPTION,
+                                     status_label(step.status), step.timestamp[11:19]))
         if select and self.tree.exists(select):
             self.tree.selection_set(select)
             self.tree.see(select)
@@ -381,11 +392,11 @@ class ProbatApp(tk.Tk):
         status = self.session.overall_status
         color = "#" + STATUS_COLORS.get(status, "616161")
         ttk.Style(self).configure("Result.TLabel", background=color)
-        self.result_label.configure(text=f"Result: {status}  ({len(self.session.steps)} steps)")
-        self.folder_label.configure(text=f"Saved in: {self.session.folder}" if self.session.folder
-                                    else f"Will be saved under: {self.settings.output_dir}")
+        self.result_label.configure(text=f"Résultat : {status_label(status)}  ({len(self.session.steps)} étapes)")
+        self.folder_label.configure(text=f"Enregistré dans : {self.session.folder}" if self.session.folder
+                                    else f"Sera enregistré dans : {self.settings.output_dir}")
         name = self.session.test_case_id or self.session.test_title
-        self.title(f"{APP_NAME} – {name}" if name else f"{APP_NAME} – test proof capture")
+        self.title(f"{APP_NAME} – {name}" if name else f"{APP_NAME} – capture de preuves de test")
 
     def _select_from_tree(self):
         self._flush_pending()
@@ -404,7 +415,7 @@ class ProbatApp(tk.Tk):
         self._set_detail_state(True)
         self.comment_text.delete("1.0", tk.END)
         if step is None:
-            self.preview.configure(image="", text="No step selected")
+            self.preview.configure(image="", text="Aucune étape sélectionnée")
             self.preview_photo = None
             self.caption_var.set("")
             self.window_label.configure(text="")
@@ -420,11 +431,11 @@ class ProbatApp(tk.Tk):
             self.preview.configure(image=self.preview_photo, text="")
         except OSError:
             size = (0, 0)
-            self.preview.configure(image="", text="Image missing")
+            self.preview.configure(image="", text="Image introuvable")
         self.window_label.configure(
-            text=f"{step.timestamp.replace('T', ' ')} · {size[0]}×{size[1]} · {step.mode}"
-                 + (f"\nWindow: {step.window_title}" if step.window_title else "")
-                 + "\nDouble-click the image to annotate / blur.")
+            text=f"{fr_time(step.timestamp)} · {size[0]}×{size[1]} · {MODE_LABELS.get(step.mode, step.mode)}"
+                 + (f"\nFenêtre : {step.window_title}" if step.window_title else "")
+                 + "\nDouble-cliquez sur l'image pour annoter / flouter.")
         self.caption_var.set(step.caption)
         self.status_var.set(step.status)
         self.comment_text.insert("1.0", step.comment)
@@ -440,8 +451,8 @@ class ProbatApp(tk.Tk):
         if self.tree.exists(step.id):
             n = self.session.steps.index(step) + 1
             self.tree.item(step.id, tags=(step.status,),
-                           values=(n, step.caption or step.window_title or "(no description)",
-                                   step.status, step.timestamp[11:19]))
+                           values=(n, step.caption or step.window_title or NO_DESCRIPTION,
+                                   status_label(step.status), step.timestamp[11:19]))
         self._refresh_result()
         self._schedule_save()
 
@@ -466,7 +477,7 @@ class ProbatApp(tk.Tk):
         if not step:
             return
         n = self.session.steps.index(step) + 1
-        if messagebox.askyesno("Delete step", f"Delete step {n} and its image?", parent=self):
+        if messagebox.askyesno("Supprimer l'étape", f"Supprimer l'étape {n} et son image ?", parent=self):
             self.session.remove_step(step)
             self.thumbs.pop(step.id, None)
             self.current = None
@@ -480,7 +491,7 @@ class ProbatApp(tk.Tk):
             with Image.open(self.session.image_path(step)) as im:
                 img = im.convert("RGB")
         except OSError as exc:
-            messagebox.showerror("Annotate", str(exc), parent=self)
+            messagebox.showerror("Annoter", str(exc), parent=self)
             return
 
         def saved(new_img):
@@ -488,10 +499,10 @@ class ProbatApp(tk.Tk):
             self.thumbs.pop(step.id, None)
             self._refresh_tree(select=step.id)
             self._show_step(step)
-            self.set_status("Annotations saved.")
+            self.set_status("Annotations enregistrées.")
 
         n = self.session.steps.index(step) + 1
-        Annotator(self, img, saved, title=f"Step {n}")
+        Annotator(self, img, saved, title=f"Étape {n}")
 
     # ================================================================ session
     def _meta_changed(self, key: str):
@@ -521,29 +532,30 @@ class ProbatApp(tk.Tk):
     def new_session(self):
         self._flush_pending()
         if self.session.steps and not messagebox.askyesno(
-                "New test session",
-                "Start a new test session?\nThe current one is saved and can be reopened later.",
+                "Nouvelle session de test",
+                "Commencer une nouvelle session de test ?\n"
+                "La session actuelle est enregistrée et pourra être rouverte.",
                 parent=self):
             return
         self.session = TestSession(tester=self.settings.tester, project=self.session.project,
                                    environment=self.session.environment, version=self.session.version)
         self._load_session_into_form()
-        self.set_status("New test session.")
+        self.set_status("Nouvelle session de test.")
 
     def open_session(self):
-        path = filedialog.askopenfilename(parent=self, title="Open test session",
+        path = filedialog.askopenfilename(parent=self, title="Ouvrir une session de test",
                                           initialdir=self.settings.output_dir,
-                                          filetypes=[("Probat session", "session.json")])
+                                          filetypes=[("Session Probat", "session.json")])
         if not path:
             return
         self._flush_pending()
         try:
             self.session = TestSession.load(path)
         except (OSError, ValueError, TypeError) as exc:
-            messagebox.showerror("Open session", f"Cannot open this session:\n{exc}", parent=self)
+            messagebox.showerror("Ouvrir une session", f"Impossible d'ouvrir cette session :\n{exc}", parent=self)
             return
         self._load_session_into_form()
-        self.set_status(f"Opened {self.session.folder}")
+        self.set_status(f"Session ouverte : {self.session.folder}")
 
     def open_folder(self):
         folder = self.session.folder or Path(self.settings.output_dir)
@@ -553,21 +565,21 @@ class ProbatApp(tk.Tk):
     def export_word(self):
         self._flush_pending()
         if not self.session.steps:
-            messagebox.showinfo("Export", "Capture at least one step first.", parent=self)
+            messagebox.showinfo("Export", "Capturez d'abord au moins une étape.", parent=self)
             return
         initial = default_report_path(self.session)
-        path = filedialog.asksaveasfilename(parent=self, title="Export test proof to Word",
+        path = filedialog.asksaveasfilename(parent=self, title="Exporter la preuve de test vers Word",
                                             initialdir=str(initial.parent), initialfile=initial.name,
                                             defaultextension=".docx",
-                                            filetypes=[("Word document", "*.docx")])
+                                            filetypes=[("Document Word", "*.docx")])
         if not path:
             return
         try:
             out = export_docx(self.session, path)
         except PermissionError:
-            messagebox.showerror("Export", "Cannot write the file – is it open in Word?", parent=self)
+            messagebox.showerror("Export", "Impossible d'écrire le fichier – est-il ouvert dans Word ?", parent=self)
             return
-        self.set_status(f"Exported → {out}")
+        self.set_status(f"Exporté → {out}")
         if self.settings.open_report_after_export:
             open_path(out)
 
@@ -577,20 +589,20 @@ class ProbatApp(tk.Tk):
 
     def show_help(self):
         s = self.settings
-        messagebox.showinfo("How to use Probat", (
-            "1. Fill in the test information (test case, environment…).\n"
-            "2. Run your test. At each step press a hotkey:\n"
-            f"     {s.hotkey_area}  – select an area\n"
-            f"     {s.hotkey_window}  – capture the active window\n"
-            f"     {s.hotkey_screen}  – capture the full screen\n"
-            "   (or use the buttons: Probat hides and waits "
-            f"{s.button_delay} s so you can click the target window).\n"
-            "3. For each step set the description, the status (Pass / Fail / Blocked / Info) "
-            "and an optional comment.\n"
-            "4. Double-click a capture to annotate it: boxes, arrows, text, highlight, "
-            "blur or mask sensitive data, crop.\n"
-            "5. File › Export to Word produces the test-proof document.\n\n"
-            "Everything is saved automatically in the session folder."), parent=self)
+        messagebox.showinfo("Mode d'emploi de Probat", (
+            "1. Remplissez les informations du test (cas de test, environnement…).\n"
+            "2. Faites votre test. À chaque étape, appuyez sur un raccourci :\n"
+            f"     {s.hotkey_area}  – sélectionner une zone\n"
+            f"     {s.hotkey_window}  – capturer la fenêtre active\n"
+            f"     {s.hotkey_screen}  – capturer le plein écran\n"
+            "   (ou utilisez les boutons : Probat se cache et attend "
+            f"{s.button_delay} s pour que vous cliquiez sur la fenêtre à capturer).\n"
+            "3. Pour chaque étape, indiquez la description, le statut "
+            "(Réussi / Échec / Bloqué / Info) et un commentaire si besoin.\n"
+            "4. Double-cliquez sur une capture pour l'annoter : cadres, flèches, texte, "
+            "surlignage, flou ou masque sur les données sensibles, rognage.\n"
+            "5. Fichier › Exporter vers Word crée le document de preuve de test.\n\n"
+            "Tout est enregistré automatiquement dans le dossier de la session."), parent=self)
 
     def quit_app(self):
         self._flush_pending()
@@ -603,7 +615,7 @@ class SettingsDialog(tk.Toplevel):
         super().__init__(app)
         self.app = app
         s = app.settings
-        self.title("Probat – Settings")
+        self.title("Probat – Paramètres")
         self.resizable(False, False)
         self.transient(app)
         frm = ttk.Frame(self, padding=12)
@@ -619,34 +631,34 @@ class SettingsDialog(tk.Toplevel):
             "open_report_after_export": tk.BooleanVar(value=s.open_report_after_export),
         }
         rows = [
-            ("Default tester name", "tester"),
-            ("Output folder", "output_dir"),
-            ("Hotkey – area", "hotkey_area"),
-            ("Hotkey – active window", "hotkey_window"),
-            ("Hotkey – full screen", "hotkey_screen"),
+            ("Nom du testeur par défaut", "tester"),
+            ("Dossier d'enregistrement", "output_dir"),
+            ("Raccourci – zone", "hotkey_area"),
+            ("Raccourci – fenêtre active", "hotkey_window"),
+            ("Raccourci – plein écran", "hotkey_screen"),
         ]
         for r, (label, key) in enumerate(rows):
             ttk.Label(frm, text=label).grid(row=r, column=0, sticky=tk.W, pady=3)
             ttk.Entry(frm, textvariable=self.vars[key], width=42).grid(row=r, column=1, sticky=tk.EW, pady=3)
         ttk.Button(frm, text="…", width=3, command=self._browse).grid(row=1, column=2, padx=(4, 0))
         r = len(rows)
-        ttk.Label(frm, text="Delay for capture buttons (s)").grid(row=r, column=0, sticky=tk.W, pady=3)
+        ttk.Label(frm, text="Délai des boutons de capture (s)").grid(row=r, column=0, sticky=tk.W, pady=3)
         ttk.Spinbox(frm, from_=0, to=10, textvariable=self.vars["button_delay"], width=5).grid(
             row=r, column=1, sticky=tk.W)
-        ttk.Checkbutton(frm, text="Keep an un-annotated copy of edited captures "
-                                  "(off = blurred data is not kept)",
+        ttk.Checkbutton(frm, text="Garder une copie non annotée des captures modifiées "
+                                  "(décoché = les données floutées ne sont pas conservées)",
                         variable=self.vars["keep_original"]).grid(row=r + 1, column=0, columnspan=3,
                                                                   sticky=tk.W, pady=(8, 2))
-        ttk.Checkbutton(frm, text="Open the Word document after export",
+        ttk.Checkbutton(frm, text="Ouvrir le document Word après l'export",
                         variable=self.vars["open_report_after_export"]).grid(row=r + 2, column=0,
                                                                              columnspan=3, sticky=tk.W)
         ttk.Label(frm, style="Hint.TLabel",
-                  text="Hotkey examples: Ctrl+Shift+A, Alt+F9, Ctrl+Alt+PrintScreen"
+                  text="Exemples de raccourcis : Ctrl+Maj+A, Alt+F9, Ctrl+Alt+Impr"
                   ).grid(row=r + 3, column=0, columnspan=3, sticky=tk.W, pady=(8, 0))
         bar = ttk.Frame(frm)
         bar.grid(row=r + 4, column=0, columnspan=3, sticky=tk.E, pady=(12, 0))
-        ttk.Button(bar, text="Cancel", command=self.destroy).pack(side=tk.RIGHT)
-        ttk.Button(bar, text="Save", command=self._save).pack(side=tk.RIGHT, padx=6)
+        ttk.Button(bar, text="Annuler", command=self.destroy).pack(side=tk.RIGHT)
+        ttk.Button(bar, text="Enregistrer", command=self._save).pack(side=tk.RIGHT, padx=6)
         self.after(50, self._grab)
 
     def _grab(self):
@@ -665,10 +677,10 @@ class SettingsDialog(tk.Toplevel):
         try:
             parsed = [parse_hotkey(k) for k in keys]
         except HotkeyError as exc:
-            messagebox.showerror("Settings", str(exc), parent=self)
+            messagebox.showerror("Paramètres", str(exc), parent=self)
             return
         if len(set(parsed)) != len(parsed):
-            messagebox.showerror("Settings", "The three hotkeys must be different.", parent=self)
+            messagebox.showerror("Paramètres", "Les trois raccourcis doivent être différents.", parent=self)
             return
         try:
             delay = int(self.vars["button_delay"].get())

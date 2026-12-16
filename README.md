@@ -1,96 +1,161 @@
 # Probat
 
-**Capture test proofs in one keystroke and get a ready-to-attach Word document.**
+**Capturez vos preuves de test d'un raccourci clavier et obtenez un document Word prêt à joindre.**
 
-Probat is a small Windows desktop tool for IT testers. While you run a test, press a
-hotkey to capture a **selected area** or the **active window**. Each capture becomes a
-numbered step that you can describe, mark Pass/Fail, annotate and redact. When you are
-done, export the whole session to a **Word (.docx)** evidence document.
+Probat est un petit outil Windows pour les testeurs IT. Pendant un test, un raccourci
+clavier capture une **zone sélectionnée** ou la **fenêtre active**. Chaque capture devient
+une étape numérotée que vous pouvez décrire, marquer Réussi / Échec, annoter et flouter.
+À la fin, vous exportez toute la session dans un **document Word (.docx)** de preuve de test.
 
-It installs and runs **without administrator rights**.
+Il s'installe et fonctionne **sans droits administrateur**.
 
-## Features
+---
 
-| | |
+## 📥 Installation (sans droits administrateur)
+
+### Option 1 : télécharger `Probat.exe` (le plus simple)
+
+| | Lien |
 |---|---|
-| **Area capture** | Freeze the screen (all monitors) and drag a rectangle. The size is shown while you drag. Esc or right-click cancels. |
-| **Active window capture** | Captures the window that has the focus, without the invisible Windows 10/11 borders, and records its title. |
-| **Full screen** | All monitors at once. |
-| **Global hotkeys** | `Ctrl+Shift+A` area · `Ctrl+Shift+W` window · `Ctrl+Shift+F` full screen. You can change them; they work while Probat stays in the background. |
-| **Steps** | Description, status (**Pass / Fail / Blocked / Info**), expected/actual comment, timestamp, window title. Steps can be reordered and deleted. |
-| **Annotation** | Box, arrow, highlight, text, crop, undo. |
-| **Redaction** | **Blur** (pixelate + blur, cannot be reversed) or **Mask** (solid box) for passwords, IBANs or personal data. By default the unblurred original is **not** kept. |
-| **Word export** | Test information table, overall result, summary table with coloured statuses, then one section per step with its image fitted to the page. |
-| **Auto-save** | Each session is a folder (`Documents\Probat\<date>_<test case>\`) with `session.json` and the PNG files. You can reopen it later. |
+| **Dernière version publiée** (sans compte GitHub) | https://github.com/gregcab/Probat/releases/latest |
+| **Toutes les versions** | https://github.com/gregcab/Probat/releases |
+| **Dernière compilation automatique** (compte GitHub requis) | https://github.com/gregcab/Probat/actions/workflows/build.yml |
 
-## Install without admin rights
+**Depuis une version publiée (Releases)**
+1. Ouvrez https://github.com/gregcab/Probat/releases/latest.
+2. Dans la section **Assets**, cliquez sur **`Probat.exe`** pour le télécharger.
 
-### Option 1: portable exe (recommended)
-1. Download `Probat.exe`: take the **Probat-windows-portable** artifact from the latest
-   *Test and build Probat* GitHub Actions run, or build it yourself (Option 3).
-2. Copy it anywhere you can write, e.g. `%LOCALAPPDATA%\Probat\Probat.exe`.
-3. Double-click it. You can pin it to the taskbar or Start menu. Nothing is written to
-   the registry or `Program Files`.
+**Depuis une compilation automatique (Actions)**, tant qu'aucune version n'est publiée :
+1. Connectez-vous sur https://github.com (le compte est gratuit).
+2. Ouvrez https://github.com/gregcab/Probat/actions/workflows/build.yml et cliquez sur la
+   première ligne avec une coche verte ✅.
+3. Descendez **tout en bas de la page**, jusqu'à la section **Artifacts**, et cliquez sur
+   **Probat-windows-portable**.
+4. Clic droit sur le fichier `.zip` téléchargé, puis **Extraire tout**.
 
-### Option 2: run from source
-Install Python 3.10+ from python.org and choose *Install for current user only*
-(no admin needed). Then run:
+**Ensuite**
+1. Copiez `Probat.exe` dans un dossier à vous, par exemple
+   `C:\Users\<vous>\AppData\Local\Probat\` ou `Documents\Probat\`.
+2. Double-cliquez sur `Probat.exe`.
+3. Si Windows affiche « Windows a protégé votre ordinateur », cliquez sur
+   **Informations complémentaires**, puis **Exécuter quand même**. Ce message apparaît
+   parce que l'application n'est pas signée.
+4. Facultatif : clic droit sur `Probat.exe`, puis **Épingler à la barre des tâches**.
 
-```bat
-pip install --user -r requirements.txt
-pythonw -m probat
-```
+Rien n'est écrit dans le registre ni dans `Program Files`. Pour désinstaller, supprimez
+simplement `Probat.exe`.
 
-### Option 3: build the exe yourself
-```bat
-build.bat
-```
-This creates `dist\Probat.exe` with PyInstaller inside a local virtual environment.
+> **Sur un PC d'entreprise**, la sécurité informatique peut bloquer les `.exe` inconnus.
+> Dans ce cas, utilisez l'option 2.
 
-## How to use
+### Option 2 : lancer depuis le code source
 
-1. Fill in the **test information**: project, test case ID, title, tester, environment,
-   version, objective.
-2. Run your test. At each step, press a hotkey:
-   - `Ctrl+Shift+A`: select an area
-   - `Ctrl+Shift+W`: capture the active window
-   - `Ctrl+Shift+F`: capture the full screen
+1. Installez Python depuis https://www.python.org/downloads/windows/. Pendant
+   l'installation, **décochez** « Use admin privileges when installing py.exe » et
+   **cochez** « Add python.exe to PATH ». Aucun droit administrateur n'est nécessaire.
+2. Téléchargez le code : https://github.com/gregcab/Probat/archive/refs/heads/main.zip,
+   puis clic droit, **Extraire tout**.
+3. Dans le dossier extrait, cliquez sur la barre d'adresse de l'Explorateur, tapez `cmd`
+   et appuyez sur Entrée. Une invite de commandes s'ouvre dans ce dossier.
+4. Installez les dépendances (une seule fois) :
+   ```bat
+   pip install --user -r requirements.txt
+   ```
+5. Lancez Probat :
+   ```bat
+   pythonw -m probat
+   ```
 
-   A green “Step n captured” toast confirms each capture. If you use the buttons
-   instead, Probat hides and waits 2 s (you can change this) so you can click the window
-   to capture.
-3. Select a step to set its **description**, **status** and **comment**.
-4. **Double-click** a capture to annotate or blur it. Shortcuts: `R` box, `A` arrow,
-   `H` highlight, `T` text, `B` blur, `M` mask, `C` crop, `Ctrl+Z` undo,
-   `Enter` save. To open the editor automatically after every capture, tick
-   *Open editor after each capture*.
-5. Press `Ctrl+E` (or click **Export to Word**) to create the evidence document.
+### Option 3 : compiler `Probat.exe` vous-même
 
-Settings (*File › Settings*) are stored in `%APPDATA%\Probat\settings.json`.
+Avec Python installé comme à l'option 2, double-cliquez sur `build.bat` dans le dossier du
+code. Le fichier `dist\Probat.exe` est créé au bout d'une à deux minutes.
 
-## Technical notes
+---
 
-- Python + Tkinter. The only dependencies are Pillow and python-docx.
-- Windows integration uses user-mode Win32 calls through `ctypes`:
-  `RegisterHotKey` (no keyboard hook), `GetForegroundWindow`,
-  `DwmGetWindowAttribute(DWMWA_EXTENDED_FRAME_BOUNDS)`, and per-monitor DPI awareness so
-  captures are sharp on 125 % and 150 % displays.
-- If a hotkey is already used by another application, Probat tells you at startup. You
-  can then pick another one in Settings.
+## 🚀 Utilisation
 
-## Development
+1. Remplissez les **informations du test** : projet, ID du cas de test, titre, testeur,
+   environnement, version, objectif.
+2. Faites votre test. À chaque étape, appuyez sur un raccourci, depuis n'importe quelle
+   application :
+
+   | Raccourci | Action |
+   |---|---|
+   | `Ctrl+Maj+A` | sélectionner une **zone** à la souris (Échap pour annuler) |
+   | `Ctrl+Maj+W` | capturer la **fenêtre active** |
+   | `Ctrl+Maj+F` | capturer le **plein écran** (tous les écrans) |
+
+   Un message vert « ✔ Étape n capturée » confirme chaque capture. Avec les boutons de la
+   fenêtre, Probat se cache et attend 2 secondes pour que vous cliquiez sur la fenêtre à
+   capturer.
+3. Sélectionnez une étape pour indiquer sa **description**, son **statut**
+   (Réussi / Échec / Bloqué / Info) et un **commentaire** (résultat attendu / obtenu).
+   Le résultat global passe en **Échec** dès qu'une étape échoue.
+4. **Double-cliquez** sur une capture pour l'annoter :
+
+   | Touche | Outil |
+   |---|---|
+   | `R` | Cadre |
+   | `A` | Flèche |
+   | `H` | Surligner |
+   | `T` | Texte |
+   | `B` | **Flouter** (mots de passe, données personnelles : irréversible) |
+   | `M` | Masquer (rectangle plein) |
+   | `C` | Rogner |
+   | `Ctrl+Z` | Annuler |
+   | `Entrée` | Enregistrer |
+
+   Pour ouvrir l'éditeur automatiquement après chaque capture, cochez *Ouvrir l'éditeur
+   après chaque capture*.
+5. `Ctrl+E` (ou **Exporter vers Word**) crée le document de preuve. Il contient les
+   informations du test, le résultat global, un tableau récapitulatif avec les statuts en
+   couleur, puis une section par étape avec son image.
+
+Tout est enregistré automatiquement dans `Documents\Probat\<date>_<cas de test>\`
+(`session.json` et les images PNG). Une session se rouvre par
+*Fichier › Ouvrir une session de test*.
+
+Les raccourcis, le délai des boutons et le dossier d'enregistrement se règlent dans
+*Fichier › Paramètres*. Ils sont stockés dans `%APPDATA%\Probat\settings.json`. Si un
+raccourci est déjà utilisé par une autre application, Probat vous le signale au démarrage.
+
+---
+
+## 🏷️ Publier une nouvelle version (mainteneurs)
+
+1. Allez sur https://github.com/gregcab/Probat/releases/new.
+2. **Choose a tag** : tapez par exemple `v1.0.0` (ou `v1.0.0-beta.1` pour une
+   pré-version), puis **Create new tag**.
+3. Cliquez sur **Publish release**.
+
+Environ 3 minutes plus tard, GitHub Actions a compilé l'application et `Probat.exe`
+apparaît dans les **Assets** de la version.
+
+---
+
+## 🛠️ Notes techniques
+
+- Python + Tkinter. Les seules dépendances sont Pillow et python-docx.
+- L'intégration Windows passe par des appels Win32 en mode utilisateur (`ctypes`) :
+  `RegisterHotKey` (pas de hook clavier), `GetForegroundWindow`,
+  `DwmGetWindowAttribute(DWMWA_EXTENDED_FRAME_BOUNDS)` pour retirer les bordures
+  invisibles de Windows 10/11, et la prise en charge du DPI par écran pour des captures
+  nettes à 125 % et 150 %.
+
+### Développement
 
 ```bash
 pip install -r requirements.txt pytest
 python -m pytest
 ```
 
-| Module | Role |
+| Module | Rôle |
 |---|---|
-| `probat/app.py` | Main window and capture flow |
-| `probat/capture.py`, `probat/winapi.py` | Screen grabbing, active window, DPI |
-| `probat/hotkeys.py` | Global hotkeys |
-| `probat/region_selector.py` | Area selection overlay |
-| `probat/annotator.py`, `probat/imageops.py` | Editor UI and its testable image operations |
-| `probat/session.py` | Session and step model, persistence |
-| `probat/report_docx.py` | Word export |
+| `probat/app.py` | Fenêtre principale et déroulement des captures |
+| `probat/capture.py`, `probat/winapi.py` | Captures d'écran, fenêtre active, DPI |
+| `probat/hotkeys.py` | Raccourcis globaux |
+| `probat/region_selector.py` | Sélection d'une zone |
+| `probat/annotator.py`, `probat/imageops.py` | Éditeur d'annotations et opérations sur l'image |
+| `probat/session.py` | Sessions et étapes, enregistrement |
+| `probat/report_docx.py` | Export Word |

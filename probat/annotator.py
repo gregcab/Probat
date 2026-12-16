@@ -10,13 +10,13 @@ from PIL import Image, ImageTk
 from .imageops import COLORS, Op, norm_box, render
 
 TOOLS = [
-    ("rect", "▭ Box", "Draw a frame around something (R)"),
-    ("arrow", "➜ Arrow", "Point at something (A)"),
-    ("highlight", "▮ Highlight", "Semi-transparent marker (H)"),
-    ("text", "T Text", "Click to add a label (T)"),
-    ("blur", "▒ Blur", "Redact passwords / personal data (B)"),
-    ("mask", "■ Mask", "Cover with a solid box (M)"),
-    ("crop", "⌗ Crop", "Keep only the selected part (C)"),
+    ("rect", "▭ Cadre", "Encadrer un élément (R)"),
+    ("arrow", "➜ Flèche", "Pointer un élément (A)"),
+    ("highlight", "▮ Surligner", "Marqueur semi-transparent (H)"),
+    ("text", "T Texte", "Cliquer pour ajouter un texte (T)"),
+    ("blur", "▒ Flouter", "Masquer mots de passe / données personnelles (B)"),
+    ("mask", "■ Masquer", "Recouvrir d'un rectangle plein (M)"),
+    ("crop", "⌗ Rogner", "Ne garder que la partie sélectionnée (C)"),
 ]
 SHORTCUTS = {"r": "rect", "a": "arrow", "h": "highlight", "t": "text", "b": "blur", "m": "mask", "c": "crop"}
 
@@ -25,7 +25,7 @@ class Annotator(tk.Toplevel):
     """Modal editor. Calls ``on_save(image)`` when the user saves."""
 
     def __init__(self, master, image: Image.Image, on_save: Callable[[Image.Image], None],
-                 title: str = "Annotate"):
+                 title: str = "Annoter"):
         super().__init__(master)
         self.title(f"Probat – {title}")
         self.on_save = on_save
@@ -33,7 +33,7 @@ class Annotator(tk.Toplevel):
         self.ops: list[Op] = []
         self.history: list[tuple[Image.Image, list[Op]]] = []  # for undoing crops
         self.tool = tk.StringVar(value="rect")
-        self.color = tk.StringVar(value="Red")
+        self.color = tk.StringVar(value="Rouge")
         self.line_width = tk.IntVar(value=4)
         self.scale = 1.0
         self._start = None
@@ -65,18 +65,21 @@ class Annotator(tk.Toplevel):
             b = ttk.Radiobutton(bar, text=label, value=key, variable=self.tool, style="Toolbutton")
             b.pack(side=tk.LEFT, padx=1)
         ttk.Separator(bar, orient=tk.VERTICAL).pack(side=tk.LEFT, fill=tk.Y, padx=6)
-        ttk.Label(bar, text="Color").pack(side=tk.LEFT)
+        ttk.Label(bar, text="Couleur").pack(side=tk.LEFT)
         ttk.Combobox(bar, textvariable=self.color, values=list(COLORS), width=7,
                      state="readonly").pack(side=tk.LEFT, padx=2)
-        ttk.Label(bar, text="Width").pack(side=tk.LEFT, padx=(6, 0))
+        ttk.Label(bar, text="Épaisseur").pack(side=tk.LEFT, padx=(6, 0))
         ttk.Spinbox(bar, from_=1, to=20, textvariable=self.line_width, width=3).pack(side=tk.LEFT, padx=2)
         ttk.Separator(bar, orient=tk.VERTICAL).pack(side=tk.LEFT, fill=tk.Y, padx=6)
-        ttk.Button(bar, text="↶ Undo", command=self.undo).pack(side=tk.LEFT)
-        ttk.Button(bar, text="Cancel", command=self.destroy).pack(side=tk.RIGHT, padx=2)
-        ttk.Button(bar, text="✔ Save", command=self.save, style="Accent.TButton").pack(side=tk.RIGHT, padx=2)
+        ttk.Button(bar, text="↶ Annuler", command=self.undo).pack(side=tk.LEFT)
 
-        self.hint = ttk.Label(self, anchor=tk.W, padding=(6, 2))
-        self.hint.pack(side=tk.BOTTOM, fill=tk.X)
+        bottom = ttk.Frame(self, padding=(4, 2, 4, 4))
+        bottom.pack(side=tk.BOTTOM, fill=tk.X)
+        ttk.Button(bottom, text="Fermer", command=self.destroy).pack(side=tk.RIGHT, padx=2)
+        ttk.Button(bottom, text="✔ Enregistrer", command=self.save,
+                   style="Accent.TButton").pack(side=tk.RIGHT, padx=2)
+        self.hint = ttk.Label(bottom, anchor=tk.W, padding=(2, 2))
+        self.hint.pack(side=tk.LEFT, fill=tk.X, expand=True)
         self.tool.trace_add("write", lambda *_: self._update_hint())
         self._update_hint()
 
@@ -89,7 +92,7 @@ class Annotator(tk.Toplevel):
 
     def _update_hint(self):
         tip = next(t for k, _, t in TOOLS if k == self.tool.get())
-        self.hint.configure(text=f"{tip}   ·   Ctrl+Z undo   ·   Enter / Ctrl+S save   ·   Esc cancel")
+        self.hint.configure(text=f"{tip}   ·   Ctrl+Z annuler   ·   Entrée / Ctrl+S enregistrer   ·   Échap fermer sans enregistrer")
 
     def _fit_window(self):
         sw, sh = self.winfo_screenwidth(), self.winfo_screenheight()
@@ -128,7 +131,7 @@ class Annotator(tk.Toplevel):
 
     # ----- mouse ---------------------------------------------------------------
     def _rgb(self):
-        return COLORS.get(self.color.get(), COLORS["Red"])
+        return COLORS.get(self.color.get(), COLORS["Rouge"])
 
     def _hex(self):
         return "#%02x%02x%02x" % self._rgb()
@@ -136,7 +139,7 @@ class Annotator(tk.Toplevel):
     def _press(self, event):
         tool = self.tool.get()
         if tool == "text":
-            text = simpledialog.askstring("Text", "Label text:", parent=self)
+            text = simpledialog.askstring("Texte", "Texte à ajouter :", parent=self)
             if text:
                 x, y = self._to_image(event.x, event.y)
                 size = max(14, int(self.line_width.get()) * 5)

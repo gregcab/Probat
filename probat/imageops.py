@@ -7,11 +7,11 @@ from dataclasses import dataclass, field
 from PIL import Image, ImageDraw, ImageFilter, ImageFont
 
 COLORS = {
-    "Red": (229, 57, 53),
-    "Yellow": (255, 214, 0),
-    "Green": (67, 160, 71),
-    "Blue": (30, 136, 229),
-    "Black": (0, 0, 0),
+    "Rouge": (229, 57, 53),
+    "Jaune": (255, 214, 0),
+    "Vert": (67, 160, 71),
+    "Bleu": (30, 136, 229),
+    "Noir": (0, 0, 0),
 }
 
 
@@ -48,7 +48,7 @@ def load_font(size: int):
 class Op:
     kind: str  # rect, arrow, highlight, text, blur, mask
     box: tuple[int, int, int, int]  # for arrow: (x0, y0, x1, y1) not normalised
-    color: tuple[int, int, int] = COLORS["Red"]
+    color: tuple[int, int, int] = COLORS["Rouge"]
     width: int = 4
     text: str = ""
     extra: dict = field(default_factory=dict)

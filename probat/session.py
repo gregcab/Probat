@@ -18,7 +18,19 @@ from pathlib import Path
 
 from PIL import Image
 
-STATUSES = ("Pass", "Fail", "Blocked", "Info")
+STATUSES = ("Pass", "Fail", "Blocked", "Info")  # internal keys, stored in session.json
+# Labels shown to the user (the stored keys stay in English so old sessions keep working).
+STATUS_LABELS = {
+    "Pass": "Réussi",
+    "Fail": "Échec",
+    "Blocked": "Bloqué",
+    "Info": "Info",
+    "Not run": "Non exécuté",
+}
+
+
+def status_label(status: str) -> str:
+    return STATUS_LABELS.get(status, status)
 SESSION_FILE = "session.json"
 
 

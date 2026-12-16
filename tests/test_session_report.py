@@ -4,7 +4,7 @@ from docx import Document
 from PIL import Image
 
 from probat.report_docx import export_docx
-from probat.session import TestSession, safe_name
+from probat.session import TestSession, safe_name, status_label
 
 
 def _img(color=(200, 30, 30), size=(320, 200)):
@@ -68,6 +68,20 @@ def test_replace_image_keep_original(tmp_path: Path):
     assert len(list(s.folder.glob("*.orig.png"))) == 1
 
 
+def test_old_english_session_still_loads_and_shows_french(tmp_path: Path):
+    """Statuses are stored as English keys; sessions from the first version keep working."""
+    s = TestSession(test_case_id="OLD")
+    st = s.add_capture(_img(), tmp_path)
+    st.status = "Blocked"
+    s.save()
+    loaded = TestSession.load(s.folder)
+    assert loaded.steps[0].status == "Blocked"
+    assert status_label(loaded.steps[0].status) == "Bloqué"
+    assert status_label(loaded.overall_status) == "Bloqué"
+    assert status_label("Not run") == "Non exécuté"
+    assert status_label("unknown") == "unknown"
+
+
 def test_safe_name():
     assert safe_name('a/b:c*?"<>|') == "a_b_c"
     assert safe_name("   ") == "session"
@@ -87,8 +101,9 @@ def test_export_docx(tmp_path: Path):
 
     doc = Document(str(out))
     text = "\n".join(p.text for p in doc.paragraphs)
-    assert "Test proof – Create customer" in text
-    assert "Step 3 – Step caption 2" in text
+    assert "Preuve de test – Create customer" in text
+    assert "Étape 3 – Step caption 2" in text
+    assert "Statut : Échec" in text
     assert "Button stays greyed out" in text
     assert len(doc.inline_shapes) == 3
     # every image fits within the page width
@@ -96,7 +111,9 @@ def test_export_docx(tmp_path: Path):
     usable = sec.page_width - sec.left_margin - sec.right_margin
     assert all(shape.width <= usable for shape in doc.inline_shapes)
     cells = [c.text for t in doc.tables for r in t.rows for c in r.cells]
-    assert "Fail" in cells and "TC-1" in cells and "UAT" in cells
+    assert "Échec" in cells and "Réussi" in cells and "TC-1" in cells and "UAT" in cells
+    assert "Résultat global" in cells and "ID du cas de test" in cells
+    assert out.name.startswith("Preuve_TC-1")
 
 
 def test_export_empty_session(tmp_path: Path):

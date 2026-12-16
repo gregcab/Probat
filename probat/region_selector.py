@@ -48,7 +48,7 @@ class RegionSelector(tk.Toplevel):
         help_x = -ox + self.winfo_screenwidth() // 2
         self._help = self.canvas.create_text(
             min(max(200, help_x), desktop.width - 200), 30 - oy,
-            text="Drag to select the area to capture  ·  Esc or right-click to cancel",
+            text="Faites glisser pour sélectionner la zone à capturer  ·  Échap ou clic droit pour annuler",
             fill="white", font=("Segoe UI", 13, "bold"))
 
         self.canvas.bind("<ButtonPress-1>", self._press)

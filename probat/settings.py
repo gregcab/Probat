@@ -25,9 +25,9 @@ def default_output_dir() -> Path:
 class Settings:
     tester: str = ""
     output_dir: str = field(default_factory=lambda: str(default_output_dir()))
-    hotkey_area: str = "Ctrl+Shift+A"
-    hotkey_window: str = "Ctrl+Shift+W"
-    hotkey_screen: str = "Ctrl+Shift+F"
+    hotkey_area: str = "Ctrl+Maj+A"
+    hotkey_window: str = "Ctrl+Maj+W"
+    hotkey_screen: str = "Ctrl+Maj+F"
     button_delay: int = 2  # seconds before capturing when a button is used
     annotate_after_capture: bool = False
     keep_original: bool = False  # keep un-annotated copy (off: redacted data is not retained)
