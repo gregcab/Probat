@@ -31,3 +31,26 @@ jobs:
         with:
           name: Probat-windows-portable
           path: dist/Probat.exe
+
+  # Pushing a tag such as v1.0.0 (or v1.0.0-beta.1 for a pre-release) publishes
+  # the portable exe as a GitHub Release that anyone can download.
+  release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [test-linux, windows]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: Probat-windows-portable
+      - name: Create GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          PRE=""
+          case "$TAG" in *-*) PRE="--prerelease";; esac
+          gh release create "$TAG" Probat.exe --repo "$GITHUB_REPOSITORY" --title "Probat $TAG" $PRE \
+            --notes "Portable Windows version: download **Probat.exe** and run it (no installation, no admin rights).
+          If Windows SmartScreen warns you, click *More info* then *Run anyway*."
