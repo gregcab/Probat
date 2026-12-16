@@ -1,0 +1,33 @@
+name: Test and build Probat
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  test-linux:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install -r requirements.txt pytest
+      - run: python -m pytest -q
+
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install -r requirements.txt pytest pyinstaller
+      - run: python -m pytest -q
+      - name: Build portable Probat.exe
+        run: pyinstaller --noconfirm --clean --onefile --windowed --name Probat --collect-data docx run_probat.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Probat-windows-portable
+          path: dist/Probat.exe
