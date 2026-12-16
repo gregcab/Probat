@@ -44,13 +44,16 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           name: Probat-windows-portable
-      - name: Create GitHub Release
+      - name: Create the GitHub Release, or attach the exe to the one created on github.com
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ github.ref_name }}
         run: |
-          PRE=""
-          case "$TAG" in *-*) PRE="--prerelease";; esac
-          gh release create "$TAG" Probat.exe --repo "$GITHUB_REPOSITORY" --title "Probat $TAG" $PRE \
-            --notes "Portable Windows version: download **Probat.exe** and run it (no installation, no admin rights).
-          If Windows SmartScreen warns you, click *More info* then *Run anyway*."
+          if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release upload "$TAG" Probat.exe --clobber --repo "$GITHUB_REPOSITORY"
+          else
+            PRE=""
+            case "$TAG" in *-*) PRE="--prerelease";; esac
+            gh release create "$TAG" Probat.exe --repo "$GITHUB_REPOSITORY" --title "Probat $TAG" $PRE \
+              --notes "Portable Windows version: download Probat.exe and run it (no installation, no admin rights). If Windows SmartScreen warns you, click More info, then Run anyway."
+          fi
