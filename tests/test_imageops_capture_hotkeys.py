@@ -66,6 +66,8 @@ def test_crop_screen_rect_with_negative_origin():
 
 
 def test_capture_active_window(monkeypatch):
+    from probat import macapi
+    monkeypatch.setattr(macapi, "IS_MAC", False)  # exercise the Windows/Linux code path
     desktop = Image.new("RGB", (800, 600), "blue")
     monkeypatch.setattr(capture, "grab_desktop", lambda: (desktop, (0, 0)))
     monkeypatch.setattr(winapi, "get_foreground_window",
@@ -97,11 +99,11 @@ def test_parse_hotkey_errors(text):
 
 
 def test_settings_roundtrip(tmp_path):
-    from probat.settings import Settings
+    from probat.settings import Settings, _default_hotkey
     p = tmp_path / "s.json"
     s = Settings(tester="Bob", hotkey_area="Alt+F9")
     s.save(p)
     p.write_text(p.read_text().replace("{", '{"unknown_key": 1,', 1))
     loaded = Settings.load(p)
     assert loaded.tester == "Bob" and loaded.hotkey_area == "Alt+F9"
-    assert Settings.load(tmp_path / "missing.json").hotkey_window == "Ctrl+Maj+W"
+    assert Settings.load(tmp_path / "missing.json").hotkey_window == _default_hotkey("W")

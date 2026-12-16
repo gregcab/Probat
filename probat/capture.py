@@ -6,7 +6,7 @@ from dataclasses import dataclass
 
 from PIL import Image, ImageGrab
 
-from . import winapi
+from . import macapi, winapi
 
 
 @dataclass
@@ -50,11 +50,45 @@ def crop_screen_rect(desktop: Image.Image, origin: tuple[int, int],
 
 
 def capture_screen() -> Capture:
+    if macapi.IS_MAC:  # pragma: no cover
+        return Capture(macapi.capture_all_displays(), "screen", "Plein écran")
     img, _ = grab_desktop()
     return Capture(img, "screen", "Plein écran")
 
 
+def active_window_title(exclude: str = "") -> str:
+    """Title of the window the user is working in ('' if unknown or if it is ``exclude``)."""
+    try:
+        if macapi.IS_MAC:  # pragma: no cover
+            win = macapi.frontmost_window()
+            title = macapi.window_label(win) if win else ""
+        else:
+            info = winapi.get_foreground_window()
+            title = info.title if info else ""
+    except Exception:
+        return ""
+    return "" if exclude and exclude in title else title
+
+
+def capture_area_native() -> Capture | None:  # pragma: no cover - macOS only
+    """macOS: the system's own area selection. None if the user cancelled."""
+    title = active_window_title()
+    img = macapi.capture_area()
+    return Capture(img, "area", title) if img is not None else None
+
+
+def _capture_active_window_mac() -> Capture:  # pragma: no cover - macOS only
+    win = macapi.frontmost_window()
+    if win is not None:
+        img = macapi.capture_window(win.window_id)
+        if img is not None:
+            return Capture(img, "window", macapi.window_label(win))
+    return Capture(macapi.capture_all_displays(), "screen", "Plein écran (aucune fenêtre active trouvée)")
+
+
 def capture_active_window() -> Capture:
+    if macapi.IS_MAC:  # pragma: no cover
+        return _capture_active_window_mac()
     info = winapi.get_foreground_window()
     desktop, origin = grab_desktop()
     if info is None:
